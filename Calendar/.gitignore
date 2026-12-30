@@ -1,0 +1,2 @@
+# Keep the Apps Script (it holds your secret key) out of the repository
+*.gs

@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My calendar</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0b6e75">
+<style>
+:root{color-scheme:light;--bg:#eef2f4;--card:#fff;--ink:#14242e;--mute:#5d707b;--line:#d5dfe4;--accent:#0b6e75;--meeting:#3457b2;--task:#a4580a;--personal:#8a3f7a}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1b22;--card:#172730;--ink:#e6eef1;--mute:#93a7b1;--line:#2b404b;--accent:#4cc0c4;--meeting:#8fabff;--task:#f0a552;--personal:#df8fcd}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif;padding:12px}
+header,main{max-width:1100px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+h1{font:600 1.6rem Georgia,serif;margin:0 auto 0 0}
+h2{font:600 1.1rem Georgia,serif;margin:0 0 8px}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+button{cursor:pointer}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--card)}
+#status{width:100%;color:var(--mute);font-size:.85rem}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:12px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+#grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.dow{background:var(--card);text-align:center;padding:4px;color:var(--mute)}
+.day{border:0;border-radius:0;min-height:88px;padding:4px;text-align:left;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.day.other{opacity:.45}
+.day.today b{background:var(--accent);color:var(--card);border-radius:4px;padding:0 5px;align-self:flex-start}
+.day.sel{outline:2px solid var(--accent);outline-offset:-2px}
+.chip{font-size:.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid var(--c);padding-left:4px}
+.chip,.item,.block{--c:var(--mute)}
+.meeting{--c:var(--meeting)}.task{--c:var(--task)}.personal{--c:var(--personal)}
+.item{display:block;width:100%;text-align:left;border-left:4px solid var(--c);margin-bottom:6px;white-space:pre-wrap}
+.item small{display:block;color:var(--mute)}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(420px,94vw)}
+dialog label{display:block;margin-bottom:8px}
+dialog input,dialog select,dialog textarea{display:block;width:100%}
+.row{display:flex;gap:8px;justify-content:flex-end}
+.row label{flex:1}
+#free button{margin:0 6px 6px 0;border-color:var(--accent)}
+#line{position:relative;margin-top:14px}
+.hour{position:absolute;left:0;right:0;border-top:1px solid var(--line);color:var(--mute);font-size:.75rem}
+.block{position:absolute;overflow:hidden;text-align:left;padding:1px 4px;font-size:.75rem;border-left:4px solid var(--c)}
+#weekdays{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px}
+#weekdays[hidden]{display:none}
+dialog #weekdays label{display:flex;gap:4px;align-items:center;margin:0}
+dialog #weekdays input{width:auto}
+.birthday{--c:#c2395a}.feast{--c:#2f8550}
+[hidden]{display:none!important}
+nav{max-width:1100px;margin:0 auto 10px;display:flex;gap:8px}
+nav [aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--card)}
+#yearly{max-width:1100px;margin:0 auto}
+.done{text-decoration:line-through;opacity:.6}
+.entry{display:flex;gap:6px;align-items:center}.entry input{width:20px;height:20px;flex:none}.entry .item{flex:1;min-width:0}
+#search{flex:1;min-width:140px}#alerts{width:100%}
+@media(max-width:600px){
+.day{min-height:52px;flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:flex-start}
+.day b{width:100%;text-align:center}.day.today b{width:auto;margin:0 25%}
+.day .chip{width:8px;height:8px;border:0;border-radius:50%;padding:0;background:var(--c);font-size:0}
+.day .chip.more{width:auto;background:none;font-size:.65rem;line-height:8px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <button id="prev" aria-label="Previous month">‹</button>
+  <button id="today">Today</button>
+  <button id="next" aria-label="Next month">›</button>
+  <button id="manage">Types and password</button>
+  <button id="lockNow" hidden>Lock</button>
+  <button id="setup">Settings</button>
+  <button id="add" class="primary">Add event</button>
+  <input id="search" type="search" placeholder="Search events" aria-label="Search events">
+  <select id="filter" aria-label="Show type"></select>
+  <div id="status" role="status"></div><div id="alerts" role="alert"></div>
+</header>
+<nav role="tablist">
+  <button role="tab" id="tabCal" aria-selected="true">Calendar</button>
+  <button role="tab" id="tabYear" aria-selected="false">Birthdays and feasts</button>
+</nav>
+<section id="yearly" hidden><div id="yearList"></div></section>
+<main>
+  <section id="grid"></section>
+  <aside><h2 id="dayTitle"></h2><div style="display:flex;gap:8px;align-items:center">Day colour <input type="color" id="dayColour" style="width:48px;height:34px;padding:2px"><button id="clearColour">Clear colour</button></div><p id="total"></p><div id="free"></div><div id="list"></div><div id="line"></div></aside>
+</main>
+
+<dialog id="editor"><form method="dialog" id="eventForm">
+  <label id="onlyRow"><input type="checkbox" id="only" style="width:auto;display:inline"> <span id="onlyText"></span></label>
+  <label>Title<input name="title" required></label>
+  <label>Type<select name="type"><option value="meeting">Meeting</option><option value="task">Daily task</option><option value="personal">Personal</option><option value="birthday">Birthday</option><option value="feast">Feast</option></select></label>
+  <div class="row"><label>Starts on<input type="date" name="date" required></label><label>Ends on<input type="date" name="until"></label></div>
+  <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="allDay" style="width:auto">All day</label>
+  <div class="row"><label>Starts<input type="time" name="start"></label><label>Ends<input type="time" name="end"></label></div>
+  <label>Repeats<select name="repeat"><option value="">Never</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option><option value="days">Selected days of the week</option></select></label>
+  <div id="weekdays" hidden></div>
+  <label>Repeat until<input type="date" name="stop"></label>
+  <label>Reminder<select name="remind"><option value="">None</option><option value="0">At start time</option><option value="10">10 minutes before</option><option value="60">1 hour before</option><option value="1440">1 day before</option></select></label>
+  <label>Notes<textarea name="notes" rows="3"></textarea></label>
+  <div class="row"><button type="button" id="del">Delete</button><button type="button" onclick="this.closest('dialog').close()">Cancel</button><button value="save" class="primary">Save event</button></div>
+</form></dialog>
+
+<dialog id="settings"><form method="dialog" id="setForm">
+  <p>Paste these once on each device. They stay in this browser.</p>
+  <label>Apps Script web app URL<input name="url" type="url"></label>
+  <label>Secret key<input name="key" type="password"></label>
+  <label>Week starts on<select name="week"><option value="0">Sunday</option><option value="1">Monday</option><option value="6">Saturday</option></select></label>
+  <div class="row"><button type="button" onclick="this.closest('dialog').close()">Cancel</button><button value="save" class="primary">Save and sync</button></div>
+</form></dialog>
+
+<dialog id="manager">
+  <h2>Your event types</h2><div id="typeList"></div>
+  <form id="typeForm"><div class="row"><label>New type<input name="name" required maxlength="30"></label><label>Colour<input type="color" name="colour" value="#7a5cc4"></label></div><button>Add type</button></form>
+  <h2 style="margin-top:16px">Edit password</h2>
+  <form id="passForm"><label>New password<input type="password" name="pw" required minlength="4" autocomplete="new-password"></label><div class="row"><button type="button" id="noPass">Remove password</button><button>Set password</button></div><p id="passMsg" role="status"></p></form>
+  <form method="dialog" class="row" style="margin-top:12px"><button>Close</button></form>
+</dialog>
+<dialog id="unlock"><form method="dialog" id="unlockForm">
+  <label>Enter your password to edit<input type="password" name="pw" autocomplete="current-password"></label>
+  <div class="row"><button type="button" onclick="this.closest('dialog').close()">Cancel</button><button value="ok" class="primary">Unlock</button></div>
+</form></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const DAY_START = 8, DAY_END = 22; // hours counted for free time
+const mins = t => +t.slice(0,2) * 60 + +t.slice(3,5);
+const clock = m => String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0');
+const show = m => `${Math.floor(m/60) % 12 || 12}:${String(m%60).padStart(2,'0')} ${m % 1440 < 720 ? 'AM' : 'PM'}`;
+const span = m => [m >= 60 && Math.floor(m/60) + ' h', m % 60 && m % 60 + ' min'].filter(Boolean).join(' ') || '0 h';
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
+let events = load('cal_events', []), queue = load('cal_queue', []), cfg = load('cal_cfg', {});
+const weekStart = () => +(cfg.week || 0);
+const EXTRA = ['stop','skip','done','remind'];
+const dates = v => String(v || '').split(',').filter(Boolean);
+const has = (v, day) => dates(v).includes(day);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+let occ = null;
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+let tab = 'cal', selected = iso(new Date()), view = new Date(), editing = null, busy = false;
+view.setDate(1);
+
+const ruleOf = e => (e.repeat || '').split('+')[0];
+const lengthOf = e => +(e.repeat || '').split('+')[1] || 1;
+const shift = (day, n) => { const d = new Date(day+'T12:00'); d.setDate(d.getDate() + n); return iso(d) };
+function dayIndex(e, day) {
+  for (let k = 0; k < lengthOf(e); k++) if (startsOn(e, shift(day, -k))) return k;
+  return -1;
+}
+const occurs = (e, day) => dayIndex(e, day) >= 0;
+function startsOn(e, day) {
+  const rule = ruleOf(e);
+  if (day < e.date || has(e.skip, day) || (e.stop && day > e.stop)) return false;
+  // selected weekdays are stored as e.g. "days:0,2,4" (0 = Sunday)
+  if (rule.startsWith('days:')) return rule.slice(5).split(',').includes(String(new Date(day+'T12:00').getDay()));
+  if (rule === 'daily') return true;
+  if (rule === 'yearly') {
+    // 29 February falls on the 28th in other years
+    const md = e.date.slice(5), leap = new Date(+day.slice(0,4), 1, 29).getDate() === 29;
+    return day.slice(5) === (md === '02-29' && !leap ? '02-28' : md);
+  }
+  if (rule === 'weekly') return new Date(day+'T12:00').getDay() === new Date(e.date+'T12:00').getDay();
+  if (rule === 'monthly') { // shorter months use their last day
+    const last = new Date(+day.slice(0,4), +day.slice(5,7), 0).getDate();
+    return +day.slice(8) === Math.min(+e.date.slice(8), last);
+  }
+  return day === e.date;
+}
+const on = day => events.filter(e => !e.type.startsWith('_') && occurs(e, day)).sort((a,b) => (a.start||'').replace('allday','').localeCompare((b.start||'').replace('allday','')));
+const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const repeatText = r => r.startsWith('days:') ? r.slice(5).split(',').map(n => DAY_NAMES[n]).join(', ') : r;
+function buildWeekdays() {
+  $('weekdays').replaceChildren(...[0,1,2,3,4,5,6].map(i => {
+    const n = (weekStart() + i) % 7, label = document.createElement('label');
+    label.append(Object.assign(document.createElement('input'), {type: 'checkbox', name: 'wd', value: n}), DAY_NAMES[n]);
+    return label;
+  }));
+}
+buildWeekdays();
+const visible = e => !$('filter').value || e.type === $('filter').value;
+const query = () => $('search').value.trim().toLowerCase();
+const matches = e => `${e.title} ${e.notes || ''}`.toLowerCase().includes(query());
+function nextDate(e) {
+  let day = iso(new Date());
+  for (let i = 0; i <= 1462; i++, day = shift(day, 1)) if (occurs(e, day)) return day;
+  return e.date;
+}
+function entry(e, day, searching) {
+  const row = el('div', 'entry');
+  if (e.type === 'task' && !searching) {
+    const c = el('input', ''); c.type = 'checkbox'; c.checked = has(e.done, day);
+    c.setAttribute('aria-label', 'Done: ' + e.title);
+    c.onclick = ev => {
+      ev.preventDefault();
+      guard(() => {
+        reload();
+        const cur = record(e.id) || e, list = dates(cur.done).filter(x => x !== day);
+        if (!has(cur.done, day)) list.push(day);
+        change({action:'save', event:{...cur, done: list.join(',')}});
+      });
+    };
+    row.append(c);
+  }
+  const b = el('button', 'item ' + e.type + (has(e.done, day) ? ' done' : ''), e.title);
+  b.append(el('small', '', [searching && new Date(day+'T12:00').toLocaleDateString('en', {day:'numeric', month:'short', year:'numeric'}), e.start === 'allday' ? 'all day' : e.start && show(mins(e.start)) + (e.end ? '–' + show(mins(e.end)) : ''), lengthOf(e) > 1 && !searching && `day ${dayIndex(e, day) + 1} of ${lengthOf(e)}`, ruleOf(e) && 'repeats ' + repeatText(ruleOf(e)) + (e.stop ? ' until ' + e.stop : '')].filter(Boolean).join(', ')));
+  if (e.notes) b.append(el('small', '', e.notes));
+  b.onclick = () => {
+    if (!searching) return edit(e);
+    $('search').value = ''; selected = day; view = new Date(day+'T12:00'); view.setDate(1); render();
+  };
+  row.append(paint(b, e));
+  return row;
+}
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  n.className = cls; n.textContent = text || '';
+  return n;
+}
+
+function renderYearly() {
+  const today = new Date(); today.setHours(12,0,0,0);
+  const next = events.filter(e => e.type === 'birthday' || e.type === 'feast' || ruleOf(e) === 'yearly').filter(e => visible(e) && matches(e)).map(e => {
+    for (let i = 0; i <= 1462; i++) {
+      const d = new Date(today); d.setDate(d.getDate() + i);
+      if (occurs(e, iso(d))) return {e, d, i};
+    }
+  }).filter(Boolean).sort((a,b) => a.i - b.i);
+  $('yearList').replaceChildren(...next.map(({e,d,i}) => {
+    const b = el('button', 'item ' + e.type, e.title);
+    const when = d.toLocaleDateString('en', {weekday:'short', day:'numeric', month:'long', year:'numeric'});
+    b.append(el('small', '', `${when}, ${i === 0 ? 'today' : i === 1 ? 'tomorrow' : 'in ' + i + ' days'}`));
+    if (e.notes) b.append(el('small', '', e.notes));
+    b.onclick = () => edit(e);
+    return paint(b, e);
+  }));
+  if (!next.length) $('yearList').textContent = 'No birthdays or feasts yet. Use “Add event” to add one.';
+}
+function showTab(name) {
+  tab = name;
+  $('tabCal').setAttribute('aria-selected', tab === 'cal');
+  $('tabYear').setAttribute('aria-selected', tab === 'year');
+  document.querySelector('main').hidden = tab !== 'cal';
+  $('yearly').hidden = tab !== 'year';
+  ['prev','today','next'].forEach(id => $(id).hidden = tab !== 'cal');
+  render();
+}
+
+let unlocked = false, pending = null;
+const record = id => events.find(e => e.id === id);
+const hash = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2,'0')).join('');
+function guard(fn) {
+  if (unlocked || !record('lock')) return fn();
+  pending = fn;
+  $('unlockForm').reset(); $('unlock').returnValue = ''; $('unlock').showModal();
+}
+function paint(node, e) {
+  const t = record(e.type);
+  if (t) node.style.setProperty('--c', t.notes);
+  return node;
+}
+function renderTypes() {
+  const own = events.filter(e => e.type === '_type');
+  const select = $('eventForm').elements.type, current = select.value;
+  select.querySelectorAll('[data-own]').forEach(o => o.remove());
+  own.forEach(t => { const o = new Option(t.title, t.id); o.dataset.own = 1; select.add(o) });
+  select.value = current;
+  const filter = $('filter'), chosen = filter.value;
+  filter.replaceChildren(new Option('All types', ''), ...[...select.options].map(o => new Option(o.text, o.value)));
+  filter.value = chosen;
+  $('typeList').replaceChildren(...own.map(t => {
+    const b = el('button', 'item', `Remove “${t.title}”`);
+    b.style.setProperty('--c', t.notes);
+    b.onclick = () => guard(() => change({action:'delete', event:{id: t.id}}));
+    return b;
+  }));
+}
+
+function render() {
+  renderTypes();
+  renderYearly();
+  $('dayColour').value = record('color-' + selected)?.title || '#ffffff';
+  $('lockNow').hidden = !(unlocked && record('lock'));
+  $('title').textContent = tab === 'year' ? 'Birthdays and feasts' : view.toLocaleDateString('en', {month:'long', year:'numeric'});
+  const grid = $('grid'); grid.replaceChildren();
+  const first = new Date(view);
+  first.setDate(1 - (view.getDay() - weekStart() + 7) % 7);
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(first); d.setDate(first.getDate() + i);
+    if (i < 7) grid.append(el('div', 'dow', d.toLocaleDateString('en', {weekday:'short'})));
+  }
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(first); d.setDate(first.getDate() + i);
+    const day = iso(d), items = on(day).filter(visible);
+    const b = el('button', 'day' + (d.getMonth() !== view.getMonth() ? ' other' : '') + (day === iso(new Date()) ? ' today' : '') + (day === selected ? ' sel' : ''));
+    const colour = record('color-' + day)?.title;
+    if (colour) b.style.background = `color-mix(in srgb, ${colour} 40%, var(--card))`;
+    b.append(el('b', '', d.getDate()));
+    items.slice(0,3).forEach(e => b.append(paint(el('span', 'chip ' + e.type + (has(e.done, day) ? ' done' : ''), e.title), e)));
+    if (items.length > 3) b.append(el('span', 'chip more', `+${items.length-3}`));
+    b.onclick = () => { selected = day; render() };
+    b.ondblclick = () => edit();
+    grid.append(b);
+  }
+  $('dayTitle').textContent = new Date(selected+'T12:00').toLocaleDateString('en', {weekday:'long', day:'numeric', month:'long'});
+  const list = $('list'); list.replaceChildren();
+  if (query()) {
+    $('dayTitle').textContent = 'Search results';
+    events.filter(e => !e.type.startsWith('_') && visible(e) && matches(e))
+      .map(e => [e, nextDate(e)]).sort((a,b) => a[1].localeCompare(b[1]))
+      .forEach(([e, day]) => list.append(entry(e, day, true)));
+    if (!list.children.length) list.textContent = 'No matching events. Try another word or type.';
+  } else {
+    on(selected).filter(e => visible(e) && (!e.start || e.start === 'allday' || e.type === 'task'))
+      .forEach(e => list.append(entry(e, selected)));
+  }
+  renderHours();
+}
+
+function renderHours() {
+  const timed = on(selected).filter(e => e.start).map(e => {
+    if (e.start === 'allday') return {e, from: DAY_START*60, to: DAY_END*60};
+    const first = dayIndex(e, selected) === 0, last = dayIndex(e, selected) === lengthOf(e) - 1;
+    const from = first ? mins(e.start) : 0;
+    let to = 1440;
+    if (last) {
+      to = e.end ? mins(e.end) : lengthOf(e) > 1 ? 1440 : from + 60;
+      if (to <= from) to = 1440;
+    }
+    return {e, from, to: Math.min(to, 1440)};
+  }).sort((a,b) => a.from - b.from);
+  // free time = gaps between events inside the day window
+  const gaps = []; let at = DAY_START * 60;
+  timed.forEach(t => {
+    if (t.from > at && at < DAY_END*60) gaps.push([at, Math.min(t.from, DAY_END*60)]);
+    at = Math.max(at, t.to);
+  });
+  if (at < DAY_END*60) gaps.push([at, DAY_END*60]);
+  $('total').textContent = `Free: ${span(gaps.reduce((n,g) => n + g[1] - g[0], 0))} between ${show(DAY_START*60)} and ${show(DAY_END*60)}`;
+  $('free').replaceChildren(...gaps.map(([a,b]) => {
+    const n = el('button', '', `${show(a)}–${show(b)} (${span(b-a)})`);
+    n.onclick = () => edit(null, {start: clock(a), end: clock(Math.min(a+60, b))});
+    return n;
+  }));
+
+  // hour-by-hour timeline; 1 minute = 0.8px
+  const top = Math.min(DAY_START, ...timed.map(t => Math.floor(t.from/60)));
+  const bottom = Math.max(DAY_END, ...timed.map(t => Math.ceil(t.to/60)));
+  const line = $('line'); line.replaceChildren();
+  line.style.height = (bottom - top) * 48 + 'px';
+  for (let h = top; h < bottom; h++) {
+    const row = el('div', 'hour', show(h*60).replace(':00', ''));
+    row.style.cssText = `top:${(h-top)*48}px;height:48px`;
+    row.onclick = () => edit(null, {start: clock(h*60), end: h < 23 ? clock(h*60+60) : '23:59'});
+    line.append(row);
+  }
+  const lanes = []; // overlapping events sit side by side
+  timed.forEach(t => {
+    let i = lanes.findIndex(end => end <= t.from);
+    if (i < 0) i = lanes.length;
+    lanes[i] = t.to; t.lane = i;
+  });
+  timed.filter(t => visible(t.e)).forEach(t => {
+    const b = el('button', 'block ' + t.e.type, `${t.e.start === 'allday' ? 'All day' : show(t.from)} ${t.e.title}`);
+    const w = `((100% - 44px) / ${lanes.length})`;
+    b.style.cssText = `top:${(t.from - top*60)*.8}px;height:${Math.max((t.to-t.from)*.8, 20)}px;left:calc(44px + ${w} * ${t.lane});width:calc(${w})`;
+    b.title = `${t.e.title} ${show(t.from)}–${show(t.to)}\n${t.e.notes || ''}`;
+    b.onclick = () => edit(t.e);
+    line.append(paint(b, t.e));
+  });
+}
+
+function edit(e, preset) { guard(() => openEditor(e, preset)) }
+function openEditor(e, preset) {
+  editing = e || null;
+  const f = $('eventForm'); f.reset();
+  const v = e || {date: selected, type: 'meeting', ...preset};
+  const i = e && ruleOf(e) ? dayIndex(e, selected) : -1;
+  occ = i >= 0 ? shift(selected, -i) : null;
+  f.elements.repeat.disabled = f.elements.stop.disabled = false;
+  $('onlyRow').hidden = !occ;
+  $('onlyText').textContent = `Change or delete only ${occ}`;
+  $('del').textContent = 'Delete';
+  ['title','type','date','start','end','repeat','notes','stop','remind'].forEach(k => f.elements[k].value = v[k] || '');
+  if (!f.elements.type.value) f.elements.type.value = 'personal';
+  f.elements.allDay.checked = v.start === 'allday';
+  f.elements.start.disabled = f.elements.end.disabled = v.start === 'allday';
+  f.elements.until.value = lengthOf(v) > 1 ? shift(v.date, lengthOf(v) - 1) : '';
+  const [kind, picked] = ruleOf(v).split(':');
+  f.elements.repeat.value = kind;
+  const chosen = picked ? picked.split(',') : [String(new Date(v.date+'T12:00').getDay())];
+  $('weekdays').querySelectorAll('input').forEach(b => b.checked = chosen.includes(b.value));
+  $('weekdays').hidden = kind !== 'days';
+  f.elements.until.min = v.date;
+  $('del').hidden = !e;
+  check();
+  $('editor').returnValue = '';
+  $('editor').showModal();
+}
+
+function check() {
+  const f = $('eventForm').elements;
+  const oneDay = !f.until.value || f.until.value === f.date.value;
+  f.end.setCustomValidity(oneDay && !f.allDay.checked && f.start.value && f.end.value && f.end.value < f.start.value ? 'End time is before the start time.' : '');
+  f.stop.setCustomValidity(f.repeat.value && f.stop.value && f.stop.value < f.date.value ? 'Choose a date on or after the start date.' : '');
+}
+$('eventForm').oninput = check;
+$('only').onchange = () => {
+  const f = $('eventForm').elements, one = $('only').checked;
+  const date = one ? occ : editing.date;
+  f.date.value = date;
+  f.until.min = date;
+  f.until.value = lengthOf(editing) > 1 ? shift(date, lengthOf(editing) - 1) : '';
+  f.repeat.value = one ? '' : ruleOf(editing).split(':')[0];
+  f.repeat.disabled = f.stop.disabled = one;
+  $('weekdays').hidden = f.repeat.value !== 'days';
+  $('del').textContent = 'Delete';
+  check();
+};
+const skipped = e => ({...e, skip: [...dates(e.skip), occ].join(',')});
+function reload() { events = load('cal_events', events); queue = load('cal_queue', queue) }
+function change(op) {
+  reload();
+  apply(op); queue.push(op);
+  store('cal_queue', queue); store('cal_events', events);
+  render(); sync();
+}
+function apply(op) {
+  events = events.filter(e => e.id !== op.event.id);
+  if (op.action === 'save') events.push(op.event);
+}
+
+async function api(body) {
+  // text/plain avoids a CORS preflight, which Apps Script can't answer
+  const r = await fetch(cfg.url, {method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({...body, key: cfg.key}), signal: AbortSignal.timeout(20000)});
+  const data = await r.json();
+  if (!data.ok) throw new Error(data.error);
+  return data;
+}
+
+async function push() {
+  reload();
+  $('status').textContent = 'Syncing…';
+  try {
+    while (queue.length) {
+      const sent = JSON.stringify(queue[0]);
+      await api(queue[0]);
+      reload();
+      const i = queue.findIndex(op => JSON.stringify(op) === sent);
+      if (i >= 0) queue.splice(i, 1);
+      store('cal_queue', queue);
+    }
+    const remote = (await api({action:'list'})).events;
+    reload();
+    remote.forEach(x => {
+      const old = record(x.id);
+      EXTRA.forEach(k => { if (!(k in x) && old?.[k]) x[k] = old[k] });
+    });
+    events = remote;
+    queue.forEach(apply);
+    store('cal_events', events); render();
+    $('status').textContent = 'Synced with your sheet at ' + new Date().toLocaleTimeString();
+  } catch (err) {
+    $('status').textContent = `Not synced (${err.message}). Changes are kept here and will be retried.`;
+  }
+}
+async function sync() {
+  if (!cfg.url) { $('status').textContent = 'Saved on this device only. Open Settings to connect your sheet.'; return }
+  if (busy) return;
+  busy = true;
+  try { await (navigator.locks ? navigator.locks.request('cal_sync', push) : push()) }
+  finally { busy = false }
+}
+
+function remind() {
+  const sent = load('cal_sent', {}), now = Date.now(), today = iso(new Date());
+  for (const day of [today, shift(today, 1)]) {
+    events.filter(e => !e.type.startsWith('_') && startsOn(e, day)).forEach(e => {
+      if (e.remind === '' || e.remind == null || has(e.done, day)) return;
+      const time = !e.start || e.start === 'allday' ? '08:00' : e.start;
+      const at = new Date(`${day}T${time}`).getTime(), key = `${e.id}|${day}|${time}`;
+      if (sent[key] || now < at - e.remind * 60000 || now > at + 900000) return;
+      sent[key] = 1;
+      const text = `${e.title}, ${day} ${time}`;
+      $('alerts').append(el('div', '', 'Reminder: ' + text));
+      if (window.Notification && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification(text)).catch(() => {});
+    });
+  }
+  store('cal_sent', sent);
+}
+
+$('editor').onclose = () => {
+  if ($('editor').returnValue !== 'save') return;
+  const data = Object.fromEntries(new FormData($('eventForm')));
+  delete data.wd;
+  data.repeat = data.repeat || '';
+  data.stop = data.stop || '';
+  if (data.repeat === 'days') {
+    const days = [...$('weekdays').querySelectorAll('input:checked')].map(b => b.value);
+    data.repeat = 'days:' + (days.join(',') || new Date(data.date+'T12:00').getDay());
+  }
+  if (data.allDay) { data.start = 'allday'; data.end = '' }
+  const days = data.until > data.date ? Math.round((new Date(data.until) - new Date(data.date)) / 864e5) + 1 : 1;
+  if (days > 1) data.repeat += '+' + Math.min(days, 366);
+  delete data.allDay; delete data.until;
+  let ev;
+  if (occ && $('only').checked) {
+    reload();
+    const series = record(editing.id) || editing;
+    ev = {...series, ...data, id: newId(), stop: '', skip: '', done: has(series.done, selected) ? data.date : ''};
+    change({action:'save', event: skipped(series)});
+    selected = data.date;
+  } else ev = {...editing, ...data, id: editing?.id || newId()};
+  if (!occurs(ev, selected)) { selected = ev.date; view = new Date(selected+'T12:00'); view.setDate(1) }
+  change({action:'save', event: ev});
+  if (ev.remind !== '' && window.Notification && Notification.permission === 'default') Notification.requestPermission();
+};
+$('del').onclick = () => {
+ const one = occ && $('only').checked;
+  if ($('del').textContent === 'Delete') {
+    $('del').textContent = ruleOf(editing) && !one ? 'Delete whole series?' : 'Confirm delete';
+    return;
+  }
+  $('editor').close('deleted');
+  change(one ? {action:'save', event: skipped(editing)} : {action:'delete', event:{id: editing.id}});
+};
+$('editor').addEventListener('close', () => $('del').textContent = 'Delete');
+$('eventForm').elements.repeat.onchange = ev => $('weekdays').hidden = ev.target.value !== 'days';
+$('eventForm').elements.allDay.onchange = ev => {
+  const f = $('eventForm').elements;
+  f.start.disabled = f.end.disabled = ev.target.checked;
+};
+$('eventForm').elements.date.onchange = () => {
+  const f = $('eventForm').elements;
+  f.until.min = f.date.value;
+  if (f.until.value && f.until.value < f.date.value) f.until.value = f.date.value;
+};
+$('add').onclick = () => edit(null, tab === 'year' ? {type:'birthday', repeat:'yearly'} : {});
+$('tabCal').onclick = () => showTab('cal');
+$('tabYear').onclick = () => showTab('year');
+$('prev').onclick = () => { view.setMonth(view.getMonth()-1); render() };
+$('next').onclick = () => { view.setMonth(view.getMonth()+1); render() };
+$('today').onclick = () => { selected = iso(new Date()); view = new Date(); view.setDate(1); render() };
+$('setup').onclick = () => guard(() => {
+  const f = $('setForm');
+  f.elements.url.value = cfg.url || ''; f.elements.key.value = cfg.key || ''; f.elements.week.value = cfg.week || '0';
+  $('settings').returnValue = '';
+  $('settings').showModal();
+});
+$('settings').onclose = () => {
+  if ($('settings').returnValue !== 'save') return;
+  cfg = Object.fromEntries(new FormData($('setForm')));
+  store('cal_cfg', cfg); buildWeekdays(); render(); sync();
+};
+addEventListener('online', sync);
+document.addEventListener('visibilitychange', () => document.hidden || sync());
+$('dayColour').onchange = () => {
+  const day = selected, colour = $('dayColour').value;
+  render();
+  guard(() => change({action:'save', event:{id:'color-' + day, type:'_color', date: day, title: colour}}));
+};
+$('clearColour').onclick = () => guard(() => change({action:'delete', event:{id:'color-' + selected}}));
+$('manage').onclick = () => guard(() => $('manager').showModal());
+$('typeForm').onsubmit = ev => {
+  ev.preventDefault();
+  const f = ev.target;
+  change({action:'save', event:{id:'type-' + Date.now().toString(36), type:'_type', date: iso(new Date()), title: f.elements.name.value, notes: f.elements.colour.value}});
+  f.reset();
+};
+$('passForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const f = ev.target, notes = await hash(f.elements.pw.value);
+  unlocked = true; f.reset();
+  change({action:'save', event:{id:'lock', type:'_lock', date: iso(new Date()), title:'Edit password', notes}});
+  $('passMsg').textContent = 'Password set.';
+};
+$('noPass').onclick = () => {
+  const button = $('noPass'), say = t => $('passMsg').textContent = t;
+  if (!record('lock')) return say('No password is set.');
+  if (button.textContent === 'Remove password') {
+    button.textContent = 'Tap again to remove';
+    return;
+  }
+  button.textContent = 'Remove password';
+  change({action:'delete', event:{id:'lock'}});
+  say('Password removed.');
+};
+$('manager').addEventListener('close', () => { $('noPass').textContent = 'Remove password'; $('passMsg').textContent = '' });
+$('unlock').onclose = async () => {
+  const fn = pending; pending = null;
+  if ($('unlock').returnValue !== 'ok') return;
+  if (await hash($('unlockForm').elements.pw.value) !== record('lock')?.notes) return alert('Wrong password.');
+  unlocked = true; render(); fn?.();
+};
+$('lockNow').onclick = () => { unlocked = false; render() };
+$('search').oninput = $('filter').onchange = render;
+addEventListener('storage', () => { reload(); cfg = load('cal_cfg', cfg); render() });
+setInterval(sync, 60000);
+setInterval(remind, 30000);
+render(); sync(); remind();
+navigator.serviceWorker?.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
