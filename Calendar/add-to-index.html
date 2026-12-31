@@ -1,0 +1,11 @@
+<!-- Put these inside <head> (skip any you already have) -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0b6e75">
+
+<!-- Put this just before </body> (replace any older register code) -->
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(console.error);
+}
+</script>
