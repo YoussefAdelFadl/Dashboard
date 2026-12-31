@@ -551,6 +551,7 @@ $('setup').onclick = () => guard(() => {
 $('settings').onclose = () => {
   if ($('settings').returnValue !== 'save') return;
   cfg = Object.fromEntries(new FormData($('setForm')));
+    cfg.url = cfg.url.trim(); cfg.key = cfg.key.trim();
   store('cal_cfg', cfg); buildWeekdays(); render(); sync();
 };
 addEventListener('online', sync);
