@@ -105,7 +105,7 @@ nav [aria-selected=true]{background:var(--accent);border-color:var(--accent);col
 <dialog id="settings"><form method="dialog" id="setForm">
   <p>Paste these once on each device. They stay in this browser.</p>
   <label>Apps Script web app URL<input name="url" type="url"></label>
-  <label>Secret key<input name="key" type="password"></label>
+  <label>Secret key<input name="key" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
   <label>Week starts on<select name="week"><option value="0">Sunday</option><option value="1">Monday</option><option value="6">Saturday</option></select></label>
   <div class="row"><button type="button" onclick="this.closest('dialog').close()">Cancel</button><button value="save" class="primary">Save and sync</button></div>
 </form></dialog>
