@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Habits</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e8efec;--card:#fff;--ink:#153a36;--mute:#58726d;--line:#c5d5d0;--stamp:#f2a90f}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f2422;--card:#17332f;--ink:#e6f1ed;--mute:#9bb8b1;--line:#31524c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:24px 12px}
+h1{font-size:2.4rem;margin:0}
+p{color:var(--mute);margin:4px 0 16px}
+h2{font-size:1.2rem;margin:24px 0 8px}h3{margin:16px 0 4px;font-size:1rem}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(360px,94vw)}
+dialog label{display:block;margin-bottom:8px}dialog input,dialog textarea,select{display:block;width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0;text-align:center}
+.cal button{padding:8px 0}.cal .full,.dot.full{background:var(--stamp);border-color:var(--stamp);color:#153a36}.cal .part,.dot.part{border:2px solid var(--stamp)}
+.chart{display:flex;gap:6px;align-items:flex-end;height:110px}.chart div{flex:1;background:var(--stamp);min-height:2px;border-radius:4px 4px 0 0}
+.row{display:grid;grid-template-columns:1fr repeat(7,34px);gap:4px;align-items:center;padding:8px;border-bottom:1px solid var(--line)}
+.card{background:var(--card);border-radius:12px}
+.head{font-size:.75rem;text-align:center;color:var(--mute)}
+button,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 12px}
+button{cursor:pointer}
+.dot{width:32px;height:32px;padding:0;border-radius:50%;border:2px solid var(--line)}
+.name{overflow-wrap:anywhere}
+.name button{border:0;padding:0;background:none;text-align:left}
+.name small{display:block;color:var(--mute)}
+form{display:flex;gap:8px;margin:12px 0}
+form input{flex:1;min-width:0}
+details{margin-top:24px}
+details input{width:100%;margin:4px 0 8px}
+@media(max-width:480px){.row{grid-template-columns:repeat(7,1fr)}.name{grid-column:1/-1}.dot{justify-self:center}.head .name{display:none}}
+.item{padding:12px;margin-bottom:8px}.item p{margin:4px 0}.item .on{background:var(--stamp);color:#153a36;font-weight:700}
+.dot.miss,.cal .miss{border:2px solid #d0453a;color:#d0453a}
+dialog{width:min(560px,94vw);max-height:92vh;max-height:92dvh;overflow-x:hidden;overflow-y:auto;padding:16px}
+dialog form{display:block;margin:0}dialog input,dialog textarea,dialog select{min-width:0;margin-top:4px}
+@media(max-width:480px){dialog{width:96vw}dialog .bar{flex-direction:column}dialog .bar button{width:100%;padding:12px}}
+#tabs .on{background:var(--stamp);color:#153a36;font-weight:700}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Habits</h1>
+<small>Version 7</small>
+<p id="status" role="status">Saved on this device</p>
+<div class="bar" id="tabs"><button value="habits">Habits</button><button value="watch">Watch</button><button value="book">Books</button></div>
+<div id="habitsTab">
+<div class="bar"><button id="addBtn">Add habit</button></div>
+<h2>Today</h2>
+<div id="today"></div>
+<h2>Last 7 days</h2>
+<div class="card" id="grid"></div>
+<h2>Progress</h2>
+<select id="pick" aria-label="Habit"></select>
+<p id="stats"></p>
+<div class="bar"><button id="prev">Previous month</button><button id="next">Next month</button></div>
+<h3 id="month"></h3>
+<div class="cal" id="cal"></div>
+<h3>Last 8 weeks, days completed</h3>
+<div class="chart" id="chart"></div>
+</div>
+<div id="mediaTab" hidden>
+<div class="bar"><button id="addMedia">Add</button></div>
+<p id="total"></p>
+<select id="filter" aria-label="Filter by status"></select>
+<div class="bar"></div>
+<div id="list"></div>
+</div>
+<dialog id="mediaBox"><form method="dialog">
+<label>Title<input name="name" maxlength="120" required></label>
+<label>Status<select name="status"><option value="todo"></option><option value="doing"></option><option value="done"></option></select></label>
+<label id="kindRow">Type<select name="kind"><option>Movie</option><option>TV show</option><option>Anime</option><option>Documentary series</option><option>Documentary film</option><option>Other</option></select></label>
+<label id="currentRow"><span></span><input name="current" type="number" min="0" max="100000"></label>
+<label id="totalRow"><span></span><input name="total" type="number" min="0" max="100000"></label>
+<label>Season or chapter<input name="progress" maxlength="60"></label>
+<label>Rating<select name="rating"><option value="0">No rating</option><option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option></select></label>
+<label>Notes<textarea name="note" maxlength="500" rows="3"></textarea></label>
+<div class="bar"><button value="save">Save</button><button value="delete" id="mediaDel" formnovalidate>Delete</button><button value="cancel" formnovalidate>Cancel</button></div>
+</form></dialog>
+<h2>Export</h2>
+<div class="bar"><button id="csv">Download CSV</button><button id="json">Download backup</button></div>
+<dialog id="habitBox"><form method="dialog">
+<label>Name<input name="name" maxlength="60" required></label>
+<label>Description or why it matters<textarea name="desc" maxlength="300" rows="2"></textarea></label>
+<label>Time of day<input name="time" type="time"></label>
+<label>Emoji<input name="emoji" maxlength="8"></label>
+<label>Category<input name="cat" maxlength="30"></label>
+<label>Count per day (8 for glasses of water)<input name="target" type="number" min="1" max="100" required></label>
+<label>Days per week<input name="weekly" type="number" min="1" max="7" required></label>
+<div class="bar"><button value="save">Save</button><button value="up" id="up">Move up</button><button value="down" id="down">Move down</button><button value="delete" id="del" formnovalidate>Delete</button><button value="cancel" formnovalidate>Cancel</button></div>
+</form></dialog>
+<dialog id="dayBox"><form method="dialog">
+<h3 id="dayTitle"></h3>
+<label>Status<select name="status"><option value="">Not set</option><option value="done">Done</option><option value="miss">Not done</option></select></label>
+<label>Count<input name="n" type="number" min="0" max="1000" required></label>
+<label>Note<textarea name="note" maxlength="500" rows="3"></textarea></label>
+<div class="bar"><button value="save">Save</button><button value="cancel" formnovalidate>Cancel</button></div>
+</form></dialog>
+<details>
+<summary>Sync settings</summary>
+<form id="cfg" style="display:block">
+<label>Web app URL<input id="url" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+<label>Secret key<input id="key" type="password"></label>
+<button>Save and sync</button>
+</form>
+</details>
+</main>
+<script>window.onerror = m => { document.getElementById('status').textContent = 'Error: ' + m; };</script>
+<script>
+const $ = id => document.getElementById(id);
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
+let data = load('habits', { habits: {}, checks: {} });
+let cfg = load('habitsCfg', { url: '', key: '' });
+let timer, busy = false;
+
+const save = () => { try { localStorage.setItem('habits', JSON.stringify(data)); } catch { $('status').textContent = 'This browser is blocking storage, so changes will be lost on reload.'; } };
+const ymd = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+const daysAgo = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return d; };
+const WEEK_START = 0; // 0 Sunday, 1 Monday, 6 Saturday
+let month = daysAgo(0), picked = '';
+month.setDate(1);
+const entry = (id, d) => data.checks[id + '|' + ymd(d)];
+const count = (id, d) => { const c = entry(id, d); return c ? Number(c.n ?? (c.done ? 1 : 0)) : 0; };
+const goal = id => data.habits[id].target || 1;
+const perWeek = id => data.habits[id].weekly || 7;
+const full = (id, d) => count(id, d) >= goal(id);
+const shift = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const weekStart = n => shift(daysAgo(0), -((daysAgo(0).getDay() - WEEK_START + 7) % 7) - 7 * n);
+const weekDone = (id, n) => [0, 1, 2, 3, 4, 5, 6].filter(i => full(id, shift(weekStart(n), i))).length;
+const active = () => Object.entries(data.habits).filter(([, h]) => !h.deleted)
+  .sort(([a, x], [b, y]) => (x.order || 0) - (y.order || 0) || a.localeCompare(b));
+
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+
+// Streaks are in weeks for habits with a weekly target, otherwise in days
+function streaks(id) {
+  const weekly = perWeek(id) < 7;
+  const dates = Object.keys(data.checks).filter(k => k.startsWith(id + '|')).map(k => k.split('|')[1]).sort();
+  const span = dates.length ? Math.ceil((daysAgo(0) - new Date(dates[0] + 'T12:00')) / 864e5) + 7 : 0;
+  const total = weekly ? Math.ceil(span / 7) : span;
+  let run = 0, best = 0, current = null;
+  for (let i = 0; i <= total; i++) {
+    const ok = weekly ? weekDone(id, i) >= perWeek(id) : full(id, daysAgo(i));
+    if (ok) best = Math.max(best, ++run);
+    else if (i > 0) { current ??= run; run = 0; } // today or this week may still be in progress
+  }
+  return { current: current ?? run, best, unit: weekly ? 'weeks' : 'days' };
+}
+
+const missed = (id, d) => !!entry(id, d)?.miss;
+const state = (id, d) => full(id, d) ? ' full' : missed(id, d) ? ' miss' : count(id, d) ? ' part' : '';
+const mark = (id, d, status) => setDay(id, d, status === 'done' ? goal(id) : 0, entry(id, d)?.note || '', status === 'miss');
+
+function today(list) {
+  const d = daysAgo(0);
+  $('today').replaceChildren(...list.map(([id, h]) => {
+    const choice = (label, status, on) => {
+      const b = el('button', { textContent: label, className: on ? 'on' : '', onclick: () => mark(id, d, on ? '' : status) });
+      b.setAttribute('aria-pressed', on);
+      return b;
+    };
+    const info = [h.time, h.cat, goal(id) > 1 ? count(id, d) + ' of ' + goal(id) : '', perWeek(id) + ' days a week'].filter(Boolean).join(', ');
+    return el('div', { className: 'item card' },
+      el('strong', {}, (h.emoji ? h.emoji + ' ' : '') + h.name), el('p', {}, info), ...(h.desc ? [el('p', {}, h.desc)] : []),
+      el('div', { className: 'bar' }, choice('Done', 'done', full(id, d)), choice('Not done', 'miss', missed(id, d)),
+        el('button', { textContent: 'Note', onclick: () => editDay(id, d) }), el('button', { textContent: 'Edit', onclick: () => editHabit(id) })));
+  }));
+}
+
+function render() {
+  const days = [6, 5, 4, 3, 2, 1, 0], list = active();
+  const head = el('div', { className: 'row head' }, el('span', { className: 'name' }),
+    ...days.map(n => el('span', {}, daysAgo(n).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' }))));
+  const groups = {};
+  list.forEach(x => (groups[x[1].cat || ''] ||= []).push(x));
+  const rows = Object.entries(groups).flatMap(([cat, items]) => [
+    ...(cat ? [el('h3', { className: 'row' }, cat)] : []),
+    ...items.map(([id, h]) => {
+      const s = streaks(id);
+      const info = (perWeek(id) < 7 ? weekDone(id, 0) + '/' + perWeek(id) + ' this week, ' : '') + 'streak ' + s.current + ' ' + s.unit;
+      const dots = days.map(n => {
+        const d = daysAgo(n), c = count(id, d);
+        const b = el('button', { className: 'dot' + state(id, d), textContent: full(id, d) ? '✓' : missed(id, d) ? '✗' : c || '', onclick: () => tap(id, d) });
+        b.setAttribute('aria-label', h.name + ', ' + ymd(d) + ', ' + c + ' of ' + goal(id));
+        return b;
+      });
+      const name = el('button', { textContent: (h.emoji ? h.emoji + ' ' : '') + h.name, onclick: () => editHabit(id) });
+      return el('div', { className: 'row' }, el('div', { className: 'name' }, name, el('small', {}, info)), ...dots);
+    })
+  ]);
+  $('grid').replaceChildren(head, ...(rows.length ? rows : [el('p', { className: 'row' }, 'Add your first habit below.')]));
+  today(list);
+  progress(list);
+  media();
+}
+
+function progress(list) {
+  if (!list.some(([id]) => id === picked)) picked = list[0]?.[0] || '';
+  $('pick').replaceChildren(...list.map(([id, h]) => el('option', { value: id, textContent: h.name, selected: id === picked })));
+  $('month').textContent = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  $('cal').replaceChildren(); $('chart').replaceChildren(); $('stats').textContent = '';
+  if (!picked) return;
+  const id = picked, s = streaks(id);
+  const made = parseInt(id.slice(0, -4), 36);
+  const first = Math.min(made, ...Object.keys(data.checks).filter(k => k.startsWith(id + '|')).map(k => +new Date(k.split('|')[1] + 'T12:00')));
+  const len = Math.min(30, Math.max(1, Math.round((daysAgo(0) - new Date(first).setHours(12, 0, 0, 0)) / 864e5) + 1));
+  const hits = [...Array(len).keys()].filter(i => full(id, daysAgo(i))).length;
+  const pct = Math.min(100, Math.round(100 * hits / (len * perWeek(id) / 7)));
+  $('stats').textContent = `${pct}% completion (last ${len} days). Current streak ${s.current} ${s.unit}, longest ${s.best}.`;
+  const blanks = (month.getDay() - WEEK_START + 7) % 7;
+  const total = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  for (let i = 0; i < blanks; i++) $('cal').append(el('span'));
+  for (let i = 0; i < total; i++) {
+    const d = shift(month, i);
+    $('cal').append(el('button', { className: state(id, d), textContent: d.getDate() + (entry(id, d)?.note ? ' 📝' : ''), disabled: d > daysAgo(0), onclick: () => editDay(id, d) }));
+  }
+  $('chart').append(...[7, 6, 5, 4, 3, 2, 1, 0].map(n => {
+    const bar = el('div', { title: weekDone(id, n) + ' days, week of ' + ymd(weekStart(n)) });
+    bar.style.height = weekDone(id, n) / 7 * 100 + '%';
+    return bar;
+  }));
+}
+
+function changed() { save(); render(); clearTimeout(timer); timer = setTimeout(sync, 800); }
+
+function setDay(id, d, n, note, miss = false) {
+  data.checks[id + '|' + ymd(d)] = { n, note, miss, t: Date.now() };
+  changed();
+}
+
+// Taps go: count up to done, then not done, then blank
+function tap(id, d) {
+  if (full(id, d)) mark(id, d, 'miss');
+  else if (missed(id, d)) mark(id, d, '');
+  else setDay(id, d, count(id, d) + 1, entry(id, d)?.note || '');
+}
+
+function editDay(id, d) {
+  const box = $('dayBox'), f = box.querySelector('form');
+  $('dayTitle').textContent = data.habits[id].name + ', ' + d.toLocaleDateString();
+  f.n.value = count(id, d); f.status.value = missed(id, d) ? 'miss' : full(id, d) ? 'done' : ''; f.note.value = entry(id, d)?.note || '';
+  box.returnValue = '';
+  box.onclose = () => { if (box.returnValue !== 'save') return;
+    const s = f.status.value;
+    const n = s === 'done' ? Math.max(goal(id), Number(f.n.value)) : s === 'miss' ? 0 : Math.min(Number(f.n.value), goal(id) - 1);
+    setDay(id, d, n, f.note.value.trim(), s === 'miss');
+  };
+  box.showModal();
+}
+
+function editHabit(id) {
+  const box = $('habitBox'), f = box.querySelector('form'), h = id ? data.habits[id] : {};
+  f.elements.namedItem('name').value = h.name || '';
+  f.emoji.value = h.emoji || ''; f.cat.value = h.cat || '';
+  f.elements.namedItem('target').value = h.target || 1;
+  f.elements.namedItem('desc').value = h.desc || ''; f.elements.namedItem('time').value = h.time || ''; f.weekly.value = h.weekly || 7;
+  for (const b of ['up', 'down', 'del']) $(b).hidden = !id;
+  $('del').textContent = 'Delete';
+  $('del').onclick = e => { if ($('del').textContent === 'Delete') { e.preventDefault(); $('del').textContent = 'Tap again to delete'; } };
+  box.returnValue = '';
+  box.onclose = () => {
+    const action = box.returnValue;
+    if (!action || action === 'cancel') return;
+    const key = id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    data.habits[key] = {
+      name: f.elements.namedItem('name').value.trim() || h.name || 'Habit', emoji: f.emoji.value.trim(), cat: f.cat.value.trim(),
+      target: Number(f.elements.namedItem('target').value) || 1, desc: f.elements.namedItem('desc').value.trim(), time: f.elements.namedItem('time').value, weekly: Number(f.weekly.value) || 7,
+      order: h.order ?? Date.now(), deleted: action === 'delete', t: Date.now()
+    };
+    if (action === 'up' || action === 'down') move(key, action === 'up' ? -1 : 1);
+    changed();
+  };
+  box.showModal();
+}
+
+// Reorders within the habit's category
+function move(id, step) {
+  const list = active(), group = list.filter(([, h]) => (h.cat || '') === (data.habits[id].cat || ''));
+  const i = group.findIndex(x => x[0] === id), other = group[i + step];
+  if (!other) return;
+  const ids = list.map(x => x[0]), a = ids.indexOf(id), b = ids.indexOf(other[0]);
+  [ids[a], ids[b]] = [ids[b], ids[a]];
+  ids.forEach((k, order) => Object.assign(data.habits[k], { order, t: Date.now() }));
+}
+
+function download(name, text) {
+  const a = el('a', { href: URL.createObjectURL(new Blob([text])), download: name });
+  a.click();
+}
+const cell = v => '"' + String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
+$('csv').onclick = () => download('habits.csv', '\ufeff' + [['habit', 'date', 'count', 'note'],
+  ...Object.keys(data.checks).sort().map(k => { const [id, date] = k.split('|'), c = data.checks[k];
+    return [data.habits[id]?.name || id, date, c.n ?? (c.done ? 1 : 0), c.note || '']; })
+].map(r => r.map(cell).join(',')).join('\n'));
+$('json').onclick = () => download('habits-backup.json', JSON.stringify(data, null, 2));
+$('addBtn').onclick = () => editHabit();
+$('pick').onchange = () => { picked = $('pick').value; render(); };
+$('prev').onclick = () => { month.setMonth(month.getMonth() - 1); render(); };
+$('next').onclick = () => { month.setMonth(month.getMonth() + 1); render(); };
+
+let tab = 'habits';
+data.media ||= {};
+const STATUS = { watch: { todo: 'Want to watch', doing: 'Watching', done: 'Watched' }, book: { todo: 'Want to read', doing: 'Reading', done: 'Read' } };
+const field = (f, name) => f.elements.namedItem(name);
+
+function count_(m) {
+  if (['Movie', 'Documentary film'].includes(m.kind) || !(m.current || m.total)) return '';
+  return (m.current || 0) + (m.total ? ' of ' + m.total : '') + (m.type === 'book' ? ' pages' : ' episodes');
+}
+
+function media() {
+  $('habitsTab').hidden = tab !== 'habits';
+  $('mediaTab').hidden = tab === 'habits';
+  for (const b of $('tabs').children) { b.className = b.value === tab ? 'on' : ''; b.setAttribute('aria-pressed', b.value === tab); }
+  if (tab === 'habits') return;
+  const filter = $('filter').value;
+  $('filter').replaceChildren(...[['', 'All'], ...Object.entries(STATUS[tab])].map(([value, text]) => el('option', { value, textContent: text, selected: value === filter })));
+  const all = Object.entries(data.media).filter(([, m]) => !m.deleted && m.type === tab);
+  $('total').textContent = Object.entries(STATUS[tab]).map(([k, label]) => label + ': ' + all.filter(x => x[1].status === k).length).join(', ');
+  $('addMedia').textContent = tab === 'book' ? 'Add book' : 'Add movie or show';
+  $('list').replaceChildren(...all.filter(x => !filter || x[1].status === filter).map(([id, m]) =>
+    el('div', { className: 'item card' }, el('strong', {}, m.name),
+      el('p', {}, [m.kind, STATUS[tab][m.status], count_(m), m.progress, m.rating ? '★'.repeat(m.rating) : ''].filter(Boolean).join(', ')),
+      ...(m.note ? [el('p', {}, m.note)] : []),
+      el('button', { textContent: 'Edit', onclick: () => editMedia(id) }))));
+}
+
+function editMedia(id) {
+  const box = $('mediaBox'), f = box.querySelector('form'), m = id ? data.media[id] : {}, type = tab;
+  for (const o of field(f, 'status').options) o.textContent = STATUS[type][o.value];
+  const fields = () => {
+    const movie = type === 'watch' && ['Movie', 'Documentary film'].includes(field(f, 'kind').value);
+    const unit = type === 'book' ? 'pages' : 'episodes';
+    $('kindRow').hidden = type === 'book';
+    $('currentRow').hidden = $('totalRow').hidden = movie;
+    $('currentRow').firstElementChild.textContent = type === 'book' ? 'Pages read' : 'Episodes watched';
+    $('totalRow').firstElementChild.textContent = 'Total ' + unit;
+  };
+  field(f, 'kind').value = m.kind || 'Movie';
+  field(f, 'kind').onchange = fields;
+  fields();
+  for (const k of ['name', 'progress', 'note', 'current', 'total']) field(f, k).value = m[k] || '';
+  field(f, 'status').value = m.status || 'todo';
+  field(f, 'rating').value = m.rating || 0;
+  $('mediaDel').hidden = !id;
+  box.returnValue = '';
+  box.onclose = () => {
+    const action = box.returnValue;
+    if (action !== 'save' && action !== 'delete') return;
+    if (action === 'delete' && !confirm('Delete this item?')) return;
+    data.media[id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6)] = {
+      type, kind: type === 'watch' ? field(f, 'kind').value : '',
+      current: field(f, 'current').value, total: field(f, 'total').value, name: field(f, 'name').value.trim() || m.name || 'Untitled', status: field(f, 'status').value,
+      progress: field(f, 'progress').value.trim(), rating: Number(field(f, 'rating').value), note: field(f, 'note').value.trim(),
+      deleted: action === 'delete', t: Date.now()
+    };
+    changed();
+  };
+  box.showModal();
+}
+for (const b of $('tabs').children) b.onclick = () => { tab = b.value; $('filter').value = ''; render(); };
+$('filter').onchange = render;
+$('addMedia').onclick = () => editMedia();
+
+// Newest change wins, item by item
+function merge(remote) {
+  for (const part of ['habits', 'checks', 'media'])
+    for (const [k, v] of Object.entries(remote[part] || {}))
+      if (!data[part][k] || v.t > data[part][k].t) data[part][k] = v;
+}
+
+async function sync() {
+  if (!cfg.url || !cfg.key) return;
+  if (busy) { clearTimeout(timer); timer = setTimeout(sync, 1000); return; }
+  busy = true;
+  $('status').textContent = 'Syncing…';
+  try {
+    // text/plain avoids a CORS preflight, which Apps Script cannot answer
+    const res = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ key: cfg.key, data }) });
+    const out = await res.json();
+    if (out.error) throw new Error(out.error);
+    merge(out.data); save(); render();
+    $('status').textContent = 'Synced at ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    $('status').textContent = 'Not synced (' + e.message + '). Changes are saved on this device.';
+  }
+  busy = false;
+}
+
+$('url').value = cfg.url; $('key').value = cfg.key;
+$('cfg').onsubmit = e => {
+  e.preventDefault();
+  cfg = { url: $('url').value.trim(), key: $('key').value };
+  localStorage.setItem('habitsCfg', JSON.stringify(cfg));
+  sync();
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sync(); } });
+window.addEventListener('online', sync);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+render(); sync();
+</script>
+</body>
+</html>
