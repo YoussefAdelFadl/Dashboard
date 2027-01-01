@@ -43,16 +43,25 @@ dialog form{display:block;margin:0}dialog input,dialog textarea,dialog select{mi
 @media(max-width:480px){dialog{width:96vw}dialog .bar{flex-direction:column}dialog .bar button{width:100%;padding:12px}}
 #tabs .on{background:var(--stamp);color:#153a36;font-weight:700}
 [hidden]{display:none!important}
+.habit{border-left:8px solid var(--stamp)}
+.pick{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}.pick button{min-width:40px;padding:6px}
+#icons{max-height:132px;overflow-y:auto}
+dialog .pick input{appearance:none;width:36px;height:36px;margin:0;padding:0;border-radius:50%;border:3px solid transparent;cursor:pointer}
+dialog .pick input:checked{border-color:var(--ink)}
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.cats button{text-align:left}.cats small{display:block}
+.cats .on{background:var(--stamp);color:#153a36}
 </style>
 </head>
 <body>
 <main>
 <h1>Habits</h1>
-<small>Version 7</small>
+<small>Version 10</small>
 <p id="status" role="status">Saved on this device</p>
 <div class="bar" id="tabs"><button value="habits">Habits</button><button value="watch">Watch</button><button value="book">Books</button></div>
 <div id="habitsTab">
 <div class="bar"><button id="addBtn">Add habit</button></div>
+<h2>Categories</h2>
+<div class="cats" id="cats"></div>
 <h2>Today</h2>
 <div id="today"></div>
 <h2>Last 7 days</h2>
@@ -90,8 +99,12 @@ dialog form{display:block;margin:0}dialog input,dialog textarea,dialog select{mi
 <label>Name<input name="name" maxlength="60" required></label>
 <label>Description or why it matters<textarea name="desc" maxlength="300" rows="2"></textarea></label>
 <label>Time of day<input name="time" type="time"></label>
-<label>Emoji<input name="emoji" maxlength="8"></label>
-<label>Category<input name="cat" maxlength="30"></label>
+<label>Icon or emoji (pick below or type your own)<input name="emoji" maxlength="8"></label>
+<div class="pick" id="icons"></div>
+<div>Colour</div>
+<div class="pick"><input type="radio" name="color" value="#f2a90f" aria-label="Marigold" title="Marigold" style="background:#f2a90f"><input type="radio" name="color" value="#ff8a75" aria-label="Coral" title="Coral" style="background:#ff8a75"><input type="radio" name="color" value="#f59ac4" aria-label="Pink" title="Pink" style="background:#f59ac4"><input type="radio" name="color" value="#b9a5f5" aria-label="Lavender" title="Lavender" style="background:#b9a5f5"><input type="radio" name="color" value="#7cc4f5" aria-label="Sky" title="Sky" style="background:#7cc4f5"><input type="radio" name="color" value="#67d6b0" aria-label="Mint" title="Mint" style="background:#67d6b0"><input type="radio" name="color" value="#b5d75a" aria-label="Lime" title="Lime" style="background:#b5d75a"><input type="radio" name="color" value="#b8c4c2" aria-label="Grey" title="Grey" style="background:#b8c4c2"></div>
+<label>Category<select id="catSelect"></select></label>
+<input name="cat" maxlength="30" placeholder="New category name" aria-label="New category name" hidden>
 <label>Count per day (8 for glasses of water)<input name="target" type="number" min="1" max="100" required></label>
 <label>Days per week<input name="weekly" type="number" min="1" max="7" required></label>
 <div class="bar"><button value="save">Save</button><button value="up" id="up">Move up</button><button value="down" id="down">Move down</button><button value="delete" id="del" formnovalidate>Delete</button><button value="cancel" formnovalidate>Cancel</button></div>
@@ -162,6 +175,19 @@ const missed = (id, d) => !!entry(id, d)?.miss;
 const state = (id, d) => full(id, d) ? ' full' : missed(id, d) ? ' miss' : count(id, d) ? ' part' : '';
 const mark = (id, d, status) => setDay(id, d, status === 'done' ? goal(id) : 0, entry(id, d)?.note || '', status === 'miss');
 
+let catFilter = null;
+function categories(all) {
+  const names = [...new Set(all.map(x => x[1].cat || ''))].sort();
+  $('cats').replaceChildren(...[null, ...names].map(name => {
+    const items = all.filter(x => name === null || (x[1].cat || '') === name);
+    const b = el('button', { className: catFilter === name ? 'on' : '', onclick: () => { catFilter = name; render(); } },
+      el('strong', {}, name === null ? 'All' : name || 'No category'),
+      el('small', {}, items.filter(([id]) => full(id, daysAgo(0))).length + ' of ' + items.length + ' done today'));
+    b.setAttribute('aria-pressed', catFilter === name);
+    return b;
+  }));
+}
+
 function today(list) {
   const d = daysAgo(0);
   $('today').replaceChildren(...list.map(([id, h]) => {
@@ -171,15 +197,20 @@ function today(list) {
       return b;
     };
     const info = [h.time, h.cat, goal(id) > 1 ? count(id, d) + ' of ' + goal(id) : '', perWeek(id) + ' days a week'].filter(Boolean).join(', ');
-    return el('div', { className: 'item card' },
+    const card = el('div', { className: 'item card habit' },
       el('strong', {}, (h.emoji ? h.emoji + ' ' : '') + h.name), el('p', {}, info), ...(h.desc ? [el('p', {}, h.desc)] : []),
       el('div', { className: 'bar' }, choice('Done', 'done', full(id, d)), choice('Not done', 'miss', missed(id, d)),
         el('button', { textContent: 'Note', onclick: () => editDay(id, d) }), el('button', { textContent: 'Edit', onclick: () => editHabit(id) })));
+    card.style.setProperty('--stamp', h.color || '#f2a90f');
+    return card;
   }));
 }
 
 function render() {
-  const days = [6, 5, 4, 3, 2, 1, 0], list = active();
+  const days = [6, 5, 4, 3, 2, 1, 0], all = active();
+  if (catFilter !== null && !all.some(x => (x[1].cat || '') === catFilter)) catFilter = null;
+  categories(all);
+  const list = all.filter(x => catFilter === null || (x[1].cat || '') === catFilter);
   const head = el('div', { className: 'row head' }, el('span', { className: 'name' }),
     ...days.map(n => el('span', {}, daysAgo(n).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' }))));
   const groups = {};
@@ -196,12 +227,14 @@ function render() {
         return b;
       });
       const name = el('button', { textContent: (h.emoji ? h.emoji + ' ' : '') + h.name, onclick: () => editHabit(id) });
-      return el('div', { className: 'row' }, el('div', { className: 'name' }, name, el('small', {}, info)), ...dots);
+      const row = el('div', { className: 'row' }, el('div', { className: 'name' }, name, el('small', {}, info)), ...dots);
+      row.style.setProperty('--stamp', h.color || '#f2a90f');
+      return row;
     })
   ]);
   $('grid').replaceChildren(head, ...(rows.length ? rows : [el('p', { className: 'row' }, 'Add your first habit below.')]));
   today(list);
-  progress(list);
+  progress(all);
   media();
 }
 
@@ -212,6 +245,7 @@ function progress(list) {
   $('cal').replaceChildren(); $('chart').replaceChildren(); $('stats').textContent = '';
   if (!picked) return;
   const id = picked, s = streaks(id);
+  for (const x of ['cal', 'chart']) $(x).style.setProperty('--stamp', data.habits[id].color || '#f2a90f');
   const made = parseInt(id.slice(0, -4), 36);
   const first = Math.min(made, ...Object.keys(data.checks).filter(k => k.startsWith(id + '|')).map(k => +new Date(k.split('|')[1] + 'T12:00')));
   const len = Math.min(30, Math.max(1, Math.round((daysAgo(0) - new Date(first).setHours(12, 0, 0, 0)) / 864e5) + 1));
@@ -264,6 +298,19 @@ function editHabit(id) {
   f.elements.namedItem('name').value = h.name || '';
   f.emoji.value = h.emoji || ''; f.cat.value = h.cat || '';
   f.elements.namedItem('target').value = h.target || 1;
+  f.elements.namedItem('color').value = h.color || '#f2a90f';
+  $('icons').replaceChildren(...['', ...'💧 📚 🏃 🏋️ 🧘 🚶 🚴 🏊 🥗 🍎 😴 ⏰ 💊 🦷 🧹 💰 💻 📝 🎨 🎵 🎸 🌱 ☀️ 🌙 🙏 ❤️ 🐶 📵 🚭 ⭐ ● ■ ▲ ◆ ★ ♥ ✿ ✎ ♫ ⚑'.split(' ')].map(x =>
+    el('button', { type: 'button', textContent: x || 'None', onclick: () => { f.elements.namedItem('emoji').value = x; } })));
+  const cats = [...new Set([...active().map(x => x[1].cat).filter(Boolean), 'Health', 'Fitness', 'Study', 'Work', 'Home', 'Personal'])];
+  const pick = $('catSelect'), text = f.elements.namedItem('cat');
+  pick.replaceChildren(...[['', 'No category'], ...cats.map(c => [c, c]), ['__new', '+ New category']].map(([value, label]) => el('option', { value, textContent: label })));
+  pick.value = h.cat || '';
+  text.hidden = true;
+  pick.onchange = () => {
+    text.hidden = pick.value !== '__new';
+    text.value = text.hidden ? pick.value : '';
+    if (!text.hidden) text.focus();
+  };
   f.elements.namedItem('desc').value = h.desc || ''; f.elements.namedItem('time').value = h.time || ''; f.weekly.value = h.weekly || 7;
   for (const b of ['up', 'down', 'del']) $(b).hidden = !id;
   $('del').textContent = 'Delete';
@@ -275,7 +322,7 @@ function editHabit(id) {
     const key = id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     data.habits[key] = {
       name: f.elements.namedItem('name').value.trim() || h.name || 'Habit', emoji: f.emoji.value.trim(), cat: f.cat.value.trim(),
-      target: Number(f.elements.namedItem('target').value) || 1, desc: f.elements.namedItem('desc').value.trim(), time: f.elements.namedItem('time').value, weekly: Number(f.weekly.value) || 7,
+      color: f.elements.namedItem('color').value, target: Number(f.elements.namedItem('target').value) || 1, desc: f.elements.namedItem('desc').value.trim(), time: f.elements.namedItem('time').value, weekly: Number(f.weekly.value) || 7,
       order: h.order ?? Date.now(), deleted: action === 'delete', t: Date.now()
     };
     if (action === 'up' || action === 'down') move(key, action === 'up' ? -1 : 1);
